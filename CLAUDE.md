@@ -101,4 +101,6 @@ stale-image note above.
 - setuptools + setuptools-scm build; cibuildwheel builds one abi3 wheel (tagged for
   the minimum supported CPython) per platform (manylinux/musllinux × x86_64/aarch64),
   plus one free-threaded (`t`) wheel per supported free-threaded CPython
-- Release via Trusted Publishers (OIDC): Test PyPI, then PyPI
+- Release by tag push via Trusted Publishers (OIDC): the manylinux wheels are first
+  installed and checked on clean runners without libchrony; `vX.Y.Z` tags publish to
+  PyPI, any other `v*` tag (`v3.1.0rc1`) to Test PyPI only and deploys no docs

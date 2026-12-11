@@ -497,7 +497,7 @@ therefore run against the installed package.
 
 CI runs this source variant on every PR. The release workflow runs the
 integration tests against the x86_64 wheels it is about to publish, before
-Test PyPI (cibuildwheel has already run the unit and contract tests on them).
+any upload (cibuildwheel has already run the unit and contract tests on them).
 To do that locally, build the abi3 wheel, which covers the image's python3,
 and pass the wheelhouse as a build context:
 

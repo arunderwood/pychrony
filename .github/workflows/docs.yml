@@ -13,8 +13,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A tag of the form vX.Y.Z is a final release; any other v* tag (v3.1.0rc1)
+  # is a pre-release and deploys nothing, so it never becomes `latest`.
+  # release.yml uses the same rule.
+  classify:
+    name: Classify tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      final: ${{ steps.classify.outputs.final }}
+
+    steps:
+    - name: Classify tag
+      id: classify
+      run: |
+        if [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          final=true
+        else
+          final=false
+        fi
+        echo "final=$final" >> "$GITHUB_OUTPUT"
+        echo "$GITHUB_REF_NAME: final=$final"
+
   deploy:
     name: Deploy documentation
+    needs: classify
+    if: github.ref == 'refs/heads/main' || needs.classify.outputs.final == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
