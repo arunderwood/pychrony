@@ -127,11 +127,12 @@ build = "cp311-* cp312-* cp313-* cp314-* cp314t-* cp315-* cp315t-*"
 [tool.cibuildwheel.linux]
 archs = ["x86_64", "aarch64"]
 environment = { CIBUILDWHEEL = "1" }
-# Hold the test tools to the versions in uv.lock. The constraints file is
-# exported inside the container, so it can never disagree with the lock, and
-# test-requires names no version that could go stale.
-before-test = "uv export --project {project} --locked --only-group dev --no-hashes --no-emit-project --no-header -o /tmp/pychrony-test-constraints.txt"
-test-requires = "pytest -c /tmp/pychrony-test-constraints.txt"
+# Install the test group into cibuildwheel's test venv at the versions in
+# uv.lock. --locked fails the release if the lock has drifted from this file.
+# --python pins the venv's own interpreter: otherwise uv follows
+# .python-version and rebuilds the venv on that Python, so every build would
+# test on one version. Needs uv in the container, as build[uv] already does.
+before-test = 'uv sync --project {project} --locked --only-group test --active --python "$VIRTUAL_ENV/bin/python"'
 # The unit and contract tests mock the C library, so check the compiled bindings
 # directly: a wheel missing _cffi_bindings*.so would otherwise pass.
 test-command = [
@@ -154,8 +155,12 @@ cd vendor/libchrony && make && make install prefix=/usr
 """
 
 [dependency-groups]
-dev = [
+# What cibuildwheel installs to test the built wheels; see before-test.
+test = [
     "pytest>=9.0.2",
+]
+dev = [
+    { include-group = "test" },
     "pytest-cov>=7.0.0",
     "pyyaml>=6.0.3",
     "ruff>=0.14.11",

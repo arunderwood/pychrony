@@ -673,6 +673,9 @@ docs = [
     { name = "mkdocs-material" },
     { name = "mkdocstrings", extra = ["python"] },
 ]
+test = [
+    { name = "pytest" },
+]
 
 [package.metadata]
 requires-dist = [
@@ -697,6 +700,7 @@ docs = [
     { name = "mkdocs-material", specifier = ">=9.0.0" },
     { name = "mkdocstrings", extras = ["python"], specifier = ">=0.24.0" },
 ]
+test = [{ name = "pytest", specifier = ">=9.0.2" }]
 
 [[package]]
 name = "pycparser"
