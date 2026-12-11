@@ -8,7 +8,6 @@ wheel without bindings is broken.
 """
 
 import os
-import sys
 import sysconfig
 import tempfile
 
@@ -84,10 +83,10 @@ def should_build_cffi(environ=os.environ):
     return environ.get("PYCHRONY_SKIP_CFFI") != "1"
 
 
-def wheel_options(version_info=sys.version_info, gil_disabled=GIL_DISABLED):
-    # abi3 excludes free-threaded builds, and a cp311 tag would make a wheel built
-    # on 3.10 uninstallable there.
-    if version_info < (3, 11) or gil_disabled:
+def wheel_options(gil_disabled=GIL_DISABLED):
+    # Free-threaded builds can't use the limited API, so they get a
+    # version-specific wheel instead of the abi3 one.
+    if gil_disabled:
         return {}
     return {"bdist_wheel": {"py_limited_api": "cp311"}}
 
