@@ -23,8 +23,10 @@ pip install pychrony
 ```
 
 Pre-built wheels include libchrony—no system dependencies needed. They cover
-Linux x86_64 and aarch64 (glibc and musl): one wheel for CPython 3.11 and later,
-plus free-threaded 3.14t and 3.15t. Python 3.10 installs from source.
+Linux x86_64 and aarch64 (glibc and musl): one abi3 wheel for every supported
+CPython, plus a wheel for each supported free-threaded CPython. The
+[PyPI page](https://pypi.org/project/pychrony/) lists the supported Python
+versions and the wheels for each release.
 
 <details>
 <summary><strong>Building from Source</strong></summary>
@@ -153,7 +155,7 @@ for details.
 
 ## Compatibility
 
-- **Python**: 3.11, 3.12, 3.13, 3.14, 3.15
+- **Python**: CPython, including free-threaded builds; see [PyPI](https://pypi.org/project/pychrony/) for supported versions
 - **Platform**: Linux (primary), other platforms where libchrony is available
 - **chrony**: 4.x and later
 

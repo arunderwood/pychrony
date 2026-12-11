@@ -112,14 +112,13 @@ def test_missing_library_is_a_clear_error():
 
 
 @pytest.mark.parametrize(
-    ("version_info", "gil_disabled", "expected"),
+    ("gil_disabled", "expected"),
     [
-        ((3, 11, 0), None, {"bdist_wheel": {"py_limited_api": "cp311"}}),
-        ((3, 14, 0), 0, {"bdist_wheel": {"py_limited_api": "cp311"}}),
-        ((3, 14, 0), 1, {}),
-        ((3, 15, 0), 1, {}),
-        ((3, 10, 12), None, {}),
+        (None, {"bdist_wheel": {"py_limited_api": "cp311"}}),
+        (0, {"bdist_wheel": {"py_limited_api": "cp311"}}),
+        (1, {}),
+        (True, {}),
     ],
 )
-def test_wheel_options(version_info, gil_disabled, expected):
-    assert setup_py.wheel_options(version_info, gil_disabled) == expected
+def test_wheel_options(gil_disabled, expected):
+    assert setup_py.wheel_options(gil_disabled) == expected
