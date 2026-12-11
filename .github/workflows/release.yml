@@ -8,13 +8,36 @@ on:
 permissions:
   contents: read
 
-# Never cancel a release in progress: a half-finished run can leave Test PyPI
-# holding a version that production PyPI never gets.
+# Never cancel a release in progress: a cancelled upload can leave an index
+# holding only some of a version's files, and a version number cannot be
+# uploaded twice.
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  # A tag of the form vX.Y.Z is a final release and goes to PyPI; any other v*
+  # tag (v3.1.0rc1) is a pre-release and goes to Test PyPI only. docs.yml uses
+  # the same rule.
+  classify:
+    name: Classify tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      final: ${{ steps.classify.outputs.final }}
+
+    steps:
+    - name: Classify tag
+      id: classify
+      run: |
+        if [[ "$GITHUB_REF" =~ ^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          final=true
+        else
+          final=false
+        fi
+        echo "final=$final" >> "$GITHUB_OUTPUT"
+        echo "$GITHUB_REF_NAME: final=$final"
+
   build-wheels:
     name: Build wheels (${{ matrix.arch }})
     strategy:
@@ -117,79 +140,58 @@ jobs:
     - name: Run tests
       run: docker run --rm --cap-add=SYS_TIME pychrony-test:latest run-integration.sh tests/integration -v --tb=short
 
-  publish-testpypi:
-    name: Publish to Test PyPI
-    needs: [build-wheels, build-sdist, integration-test-wheel]
-    runs-on: ubuntu-latest
-    environment: testpypi
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      id-token: write  # OIDC token for Test PyPI Trusted Publishing
-
-    steps:
-    # By name: any other artifact in dist/ fails the upload's twine check.
-    - name: Download wheels
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        pattern: wheels-*
-        path: dist/
-        merge-multiple: true
-
-    - name: Download sdist
-      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: sdist
-        path: dist/
-
-    - name: Publish to Test PyPI
-      uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
-      with:
-        repository-url: https://test.pypi.org/legacy/
-
-  verify-testpypi:
-    name: Verify Test PyPI (${{ matrix.python }})
-    needs: publish-testpypi
-    runs-on: ubuntu-latest
+  # Install each wheel on a clean runner that has no libchrony, so the wheel's
+  # bundled copy is the only one it can load. cibuildwheel's tests and the
+  # integration image both have libchrony installed system-wide, so neither
+  # can catch a wheel that is missing it.
+  verify-wheels:
+    name: Verify wheels (${{ matrix.arch }}, ${{ matrix.python }})
+    needs: build-wheels
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
+        arch: [x86_64, aarch64]
         python: ["3.11", "3.12", "3.14t", "3.15"]
+        include:
+          - arch: x86_64
+            os: ubuntu-latest
+          - arch: aarch64
+            os: ubuntu-24.04-arm
 
     steps:
+    - name: Check libchrony is not installed system-wide
+      run: |
+        ldconfig -p > "$RUNNER_TEMP/ldconfig.txt"
+        if grep libchrony "$RUNNER_TEMP/ldconfig.txt"; then
+          echo "::error::libchrony is installed system-wide on this runner, so a wheel without its bundled copy would still load"
+          exit 1
+        fi
+
     - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
       with:
         python-version: ${{ matrix.python }}
         allow-prereleases: true
 
+    - name: Download ${{ matrix.arch }} wheels
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: wheels-${{ matrix.arch }}
+        path: wheelhouse/
+
     - name: Extract version from tag
       id: version
       run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
-    - name: Install from Test PyPI
+    # wheelhouse/ holds only pychrony's wheels, so dependencies can come from
+    # PyPI alone.
+    - name: Install wheel
       env:
         VERSION: ${{ steps.version.outputs.version }}
       run: |
-        # --no-cache-dir is load-bearing. The simple index is served with
-        # `cache-control: max-age=600`, so pip stores the first response for ten
-        # minutes; without this flag every later attempt replays the same stale
-        # index from disk and the retry loop cannot outlast Test PyPI's CDN lag.
-        for i in $(seq 1 10); do
-          if pip install --no-cache-dir \
-            --index-url https://test.pypi.org/simple/ \
-            --extra-index-url https://pypi.org/simple/ \
-            "pychrony==$VERSION"; then
-            echo "Installed on attempt $i"
-            exit 0
-          fi
-          if [ "$i" -lt 10 ]; then
-            echo "Attempt $i failed, retrying in 30s..."
-            sleep 30
-          fi
-        done
-        echo "::error::pychrony==$VERSION never became installable from Test PyPI"
-        exit 1
+        pip install --no-cache-dir --only-binary :all: \
+          --find-links wheelhouse/ "pychrony==$VERSION"
 
     - name: Verify import and version
       env:
@@ -240,13 +242,45 @@ jobs:
         print('GIL disabled after import')
         "
 
+  publish-testpypi:
+    name: Publish to Test PyPI
+    needs: [classify, build-wheels, build-sdist, integration-test-wheel, verify-wheels]
+    if: needs.classify.outputs.final == 'false'
+    runs-on: ubuntu-latest
+    environment: testpypi
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write  # OIDC token for Test PyPI Trusted Publishing
+
+    steps:
+    # By name: any other artifact in dist/ fails the upload's twine check.
+    - name: Download wheels
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: wheels-*
+        path: dist/
+        merge-multiple: true
+
+    - name: Download sdist
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: sdist
+        path: dist/
+
+    - name: Publish to Test PyPI
+      uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+      with:
+        repository-url: https://test.pypi.org/legacy/
+
   # Production publish lives in this workflow, after verification, so it can
-  # only ever upload the artifacts this tag-push run built and Test PyPI served.
-  # The `pypi` environment's required reviewer gates it. To retry a failed
-  # publish, re-run this job from the Release run.
+  # only ever upload the artifacts this tag-push run built and tested. The
+  # `pypi` environment's required reviewer gates it. To retry a failed publish,
+  # re-run this job from the Release run.
   publish-pypi:
     name: Publish to Production PyPI
-    needs: verify-testpypi
+    needs: [classify, build-wheels, build-sdist, integration-test-wheel, verify-wheels]
+    if: needs.classify.outputs.final == 'true'
     runs-on: ubuntu-latest
     environment: pypi
     timeout-minutes: 15
