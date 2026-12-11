@@ -9,8 +9,7 @@ services:
       dockerfile: docker/Dockerfile.test
       cache_from:
         - type=local,src=.docker-cache
-    command: >
-      sh -c "chronyd && sleep 2 && pytest tests/ -v --tb=short"
+    command: run-integration.sh tests/ -v --tb=short
     # Mounting host src/ here shadows the compiled _cffi_bindings*.so the image
     # builds into /app/src/pychrony/_core/, silently skipping every test that
     # needs libchrony. Rebuild the image to pick up source changes.
@@ -40,8 +39,7 @@ services:
       dockerfile: docker/Dockerfile.test
       cache_from:
         - type=local,src=.docker-cache
-    command: >
-      sh -c "chronyd && sleep 2 && pytest tests/integration -v --tb=short"
+    command: run-integration.sh tests/integration -v --tb=short
     # Host src/ must not be mounted here - see test-all.
     volumes:
       - ../tests:/app/tests:ro
@@ -55,8 +53,7 @@ services:
       dockerfile: docker/Dockerfile.test
       cache_from:
         - type=local,src=.docker-cache
-    command: >
-      sh -c "chronyd && sleep 2 && /bin/bash"
+    command: start-chronyd.sh /bin/bash
     stdin_open: true
     tty: true
     # Host src/ must not be mounted here - see test-all. It would leave libchrony

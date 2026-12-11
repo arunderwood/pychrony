@@ -6,7 +6,8 @@
 #   wheel             install a prebuilt wheel instead, e.g. from cibuildwheel:
 #     docker build -t pychrony-test -f docker/Dockerfile.test \
 #       --build-arg PYCHRONY_INSTALL=wheel --build-context wheelhouse=wheelhouse/ .
-#   The wheelhouse must hold a wheel for this image's python3 (Fedora 44's).
+#   The wheelhouse must hold a wheel for this image's python3; the abi3 wheel
+#   covers any CPython at or above its minimum version.
 ARG PYCHRONY_INSTALL=source
 
 # Pinned uv, copied into the runtime image below. A FROM line (rather than a
@@ -144,7 +145,7 @@ RUN if [ -e /wheelhouse/NO_WHEELHOUSE ] || ! ls /wheelhouse/*.whl >/dev/null 2>&
 FROM install-${PYCHRONY_INSTALL}
 
 COPY tests/ tests/
-COPY --chmod=755 docker/run-integration.sh /usr/local/bin/run-integration.sh
+COPY --chmod=755 docker/start-chronyd.sh docker/run-integration.sh /usr/local/bin/
 
 # Integration tests must fail, not skip, if the compiled bindings are missing:
 # this image exists to prove they work, so a skipped run must not look green.
