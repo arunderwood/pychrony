@@ -27,16 +27,16 @@ cibuildwheel --platform linux             # build manylinux wheels (requires Doc
 # Integration tests (require Docker; image builds libchrony from vendor/)
 git submodule update --init --recursive   # vendor/libchrony must be populated
 docker build -t pychrony-test -f docker/Dockerfile.test . && \
-  docker run --rm --cap-add=SYS_TIME pychrony-test sh -c "chronyd && sleep 2 && pytest tests/integration -v"
+  docker run --rm --cap-add=SYS_TIME pychrony-test run-integration.sh tests/integration -v
 
 # Same suite against a built wheel instead of the source tree (wheelhouse/
-# must hold a wheel for the image's python3, Fedora 44's 3.14; the cp311 abi3
-# wheel covers it). CI runs the source variant per PR; release.yml runs this
-# against the shipped wheels.
+# must hold a wheel for the image's python3; the abi3 wheel covers any CPython
+# at or above its minimum). CI runs the source variant per PR; release.yml runs
+# this against the shipped wheels.
 CIBW_BUILD=cp311-manylinux_x86_64 cibuildwheel --platform linux && \
   docker build -t pychrony-test -f docker/Dockerfile.test \
     --build-arg PYCHRONY_INSTALL=wheel --build-context wheelhouse=wheelhouse/ . && \
-  docker run --rm --cap-add=SYS_TIME pychrony-test sh -c "chronyd && sleep 2 && pytest tests/integration -v"
+  docker run --rm --cap-add=SYS_TIME pychrony-test run-integration.sh tests/integration -v
 ```
 
 The image installs test dependencies from `uv.lock` and installs pychrony
@@ -52,7 +52,7 @@ Never pipe the build through `tail`/`head` to trim output: the pipeline then
 exits with the pager's status, which defeats the `&&` and reintroduces exactly
 that stale-image failure.
 
-Cross-version testing (Python 3.11-3.15) is handled by CI.
+Cross-version testing across every supported Python is handled by CI.
 
 ## Before Committing
 
@@ -63,7 +63,7 @@ uv run ruff check .
 uv run ruff format .
 uv run ty check src/
 docker build -t pychrony-test -f docker/Dockerfile.test . && \
-  docker run --rm --cap-add=SYS_TIME pychrony-test sh -c "chronyd && sleep 2 && pytest tests/integration -v"
+  docker run --rm --cap-add=SYS_TIME pychrony-test run-integration.sh tests/integration -v
 ```
 
 A green integration run only counts if the build ahead of it succeeded — see the
@@ -98,6 +98,7 @@ stale-image note above.
 
 - CFFI (API mode) over libchrony; pre-built wheels bundle libchrony
 - Standard library dataclasses and `Enum` for the data models
-- setuptools + setuptools-scm build; cibuildwheel builds one `cp311-abi3` wheel per
-  platform (manylinux/musllinux × x86_64/aarch64) plus free-threaded `cp314t`/`cp315t`
+- setuptools + setuptools-scm build; cibuildwheel builds one abi3 wheel (tagged for
+  the minimum supported CPython) per platform (manylinux/musllinux × x86_64/aarch64),
+  plus one free-threaded (`t`) wheel per supported free-threaded CPython
 - Release via Trusted Publishers (OIDC): Test PyPI, then PyPI
