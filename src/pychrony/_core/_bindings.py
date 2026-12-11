@@ -308,35 +308,35 @@ def _validate_non_negative_float(value: float, field_name: str) -> None:
         raise ChronyDataError(f"{field_name} must be non-negative: {value}")
 
 
-def _get_float_field(session: "_ChronySession", name: str) -> float:
-    """Get a float field by name from the session."""
+def _field_index(session: "_ChronySession", name: str) -> int:
+    """Look up a field's index in the current report by name."""
     index = _lib.chrony_get_field_index(session, name.encode())
     if index < 0:
         raise ChronyDataError(f"Field '{name}' not found (libchrony version mismatch?)")
+    return index
+
+
+def _get_float_field(session: "_ChronySession", name: str) -> float:
+    """Get a float field by name from the session."""
+    index = _field_index(session, name)
     return _lib.chrony_get_field_float(session, index)
 
 
 def _get_uinteger_field(session: "_ChronySession", name: str) -> int:
     """Get an unsigned integer field by name from the session."""
-    index = _lib.chrony_get_field_index(session, name.encode())
-    if index < 0:
-        raise ChronyDataError(f"Field '{name}' not found (libchrony version mismatch?)")
+    index = _field_index(session, name)
     return _lib.chrony_get_field_uinteger(session, index)
 
 
 def _get_integer_field(session: "_ChronySession", name: str) -> int:
     """Get a signed integer field by name from the session."""
-    index = _lib.chrony_get_field_index(session, name.encode())
-    if index < 0:
-        raise ChronyDataError(f"Field '{name}' not found (libchrony version mismatch?)")
+    index = _field_index(session, name)
     return _lib.chrony_get_field_integer(session, index)
 
 
 def _get_string_field(session: "_ChronySession", name: str) -> str:
     """Get a string field by name from the session."""
-    index = _lib.chrony_get_field_index(session, name.encode())
-    if index < 0:
-        raise ChronyDataError(f"Field '{name}' not found (libchrony version mismatch?)")
+    index = _field_index(session, name)
     result = _lib.chrony_get_field_string(session, index)
     if result == _ffi.NULL:
         return ""
@@ -345,9 +345,7 @@ def _get_string_field(session: "_ChronySession", name: str) -> str:
 
 def _get_timespec_field(session: "_ChronySession", name: str) -> float:
     """Get a timespec field by name, convert to epoch float."""
-    index = _lib.chrony_get_field_index(session, name.encode())
-    if index < 0:
-        raise ChronyDataError(f"Field '{name}' not found (libchrony version mismatch?)")
+    index = _field_index(session, name)
     ts = _lib.chrony_get_field_timespec(session, index)
     return _timespec_to_float(ts)
 
